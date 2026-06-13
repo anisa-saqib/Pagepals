@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
+    <title>PagePals · read together</title>
+    <!-- Firebase SDKs (compat version) -->
+    <script src="https://www.gstatic.com/firebasejs/12.14.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/12.14.0/firebase-auth-compat.js"></script>
+    <!-- epub.js -->
+    <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
+    <style>
+        /* ========== ALL STYLES (unchanged from working version) ========== */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #5F4467; font-family: 'Nunito', 'Fredoka One', sans-serif; overflow-x: hidden; }
+        .bg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+        .blob { position: absolute; background: radial-gradient(circle, rgba(242,213,196,0.15) 0%, rgba(95,68,103,0.05) 100%); border-radius: 50%; filter: blur(50px); animation: float3d 25s infinite alternate; }
+        .layer1 { animation-duration: 20s; opacity: 0.4; }
+        .layer2 { animation-duration: 30s; opacity: 0.3; }
+        .layer3 { animation-duration: 40s; opacity: 0.2; }
+        @keyframes float3d { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(5%,8%) scale(1.2); } }
+        .sparkle { position: fixed; background: rgba(242,213,196,0.4); border-radius: 50%; pointer-events: none; animation: floatParticle 14s infinite; z-index: 0; }
+        @keyframes floatParticle { 0% { transform: translateY(0) translateX(0); opacity: 0.1; } 50% { transform: translateY(-35px) translateX(25px); opacity: 0.5; } 100% { transform: translateY(0) translateX(0); opacity: 0.1; } }
+
+        .homepage { position: relative; z-index: 2; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 2rem; background: transparent; }
+        .corner { position: absolute; width: 110px; height: 110px; pointer-events: none; z-index: 3; filter: drop-shadow(0 4px 12px rgba(0,0,0,0.3)); }
+        .corner svg { width: 100%; height: 100%; }
+        .corner-top-left { top: 1.8rem; left: 1.8rem; }
+        .corner-top-right { top: 1.8rem; right: 1.8rem; transform: rotate(90deg); }
+        .corner-bottom-left { bottom: 1.8rem; left: 1.8rem; transform: rotate(-90deg); }
+        .corner-bottom-right { bottom: 1.8rem; right: 1.8rem; transform: rotate(180deg); }
+        .logo { font-family: 'Fredoka One', cursive; font-size: 5rem; font-weight: 900; color: #F2D5C4; text-shadow: 0 8px 16px rgba(0,0,0,0.4); }
+        .tagline { font-size: 1.6rem; font-weight: 700; color: #F2D5C4; font-family: 'Fredoka One', cursive; }
+        .description { max-width: 500px; margin: 1rem auto; color: #F2D5C4; background: rgba(242,213,196,0.12); padding: 0.5rem 1.2rem; border-radius: 60px; }
+        .button-group { display: flex; gap: 1.2rem; margin: 1.8rem 0; flex-wrap: wrap; justify-content: center; }
+        .btn-primary, .btn-secondary { font-weight: 800; font-size: 1rem; padding: 0.8rem 2rem; border-radius: 60px; cursor: pointer; border: none; transition: 0.1s; }
+        .btn-primary { background: #F2D5C4; color: #5F4467; box-shadow: 0 6px 0 #3D2E44; }
+        .btn-primary:hover { transform: translateY(-2px); background: #fde5d8; }
+        .btn-secondary { background: transparent; border: 2px solid #F2D5C4; color: #F2D5C4; }
+        .btn-secondary:hover { background: rgba(242,213,196,0.2); transform: translateY(-2px); }
+        .tiny-features { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+        .tiny-features span { background: rgba(242,213,196,0.15); padding: 0.3rem 1rem; border-radius: 40px; font-size: 0.8rem; color: #F2D5C4; }
+
+        .signup-overlay, .signin-overlay, .modal-overlay {
+            position: fixed; inset: 0; background: rgba(20,15,25,0.95); backdrop-filter: blur(8px); z-index: 100; display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: 0; transition: 0.2s;
+        }
+        .signup-overlay.show, .signin-overlay.show, .modal-overlay.show { visibility: visible; opacity: 1; }
+        .signup-card, .signin-card, .modal-card {
+            width: 90%; max-width: 560px; background: #3D2E44; border-radius: 3rem; padding: 2rem; border: 1px solid #F2D5C4; max-height: 90vh; overflow-y: auto;
+        }
+        .close-card { float: right; background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #F2D5C4; }
+        h2 { font-family: 'Fredoka One', cursive; font-size: 1.8rem; color: #F2D5C4; margin-bottom: 0.6rem; }
+        .sub { color: #F2D5C4; margin-bottom: 2rem; opacity: 0.85; }
+        .input-group { margin-bottom: 1.2rem; }
+        input, .modal-card input { width: 100%; padding: 0.8rem 1rem; border-radius: 2rem; border: 1.5px solid #F2D5C4; background: rgba(242,213,196,0.1); color: #F2D5C4; outline: none; }
+        label { display: block; font-weight: 600; color: #F2D5C4; font-size: 0.8rem; margin-bottom: 0.3rem; }
+        .avatar-grid { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.5rem; }
+        .avatar-option { flex: 1; min-width: 70px; background: rgba(242,213,196,0.1); border-radius: 1.5rem; padding: 0.5rem; text-align: center; cursor: pointer; border: 2px solid transparent; transition: 0.1s; }
+        .avatar-option.selected { border-color: #F2D5C4; background: rgba(242,213,196,0.25); }
+        .avatar-svg { width: 55px; height: 55px; margin: 0 auto; display: block; }
+        .avatar-name { font-size: 0.7rem; font-weight: 600; color: #F2D5C4; margin-top: 0.3rem; }
+        .genre-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+        .genre-pill { background: rgba(242,213,196,0.15); border: 1px solid rgba(242,213,196,0.5); padding: 0.4rem 1rem; border-radius: 40px; font-size: 0.8rem; color: #F2D5C4; cursor: pointer; transition: 0.1s; }
+        .genre-pill.selected { background: #F2D5C4; color: #3D2E44; }
+        .custom-genre-input { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+        .add-genre-btn { background: #F2D5C4; border: none; padding: 0.5rem 1rem; border-radius: 40px; font-weight: 600; color: #3D2E44; cursor: pointer; }
+        .signup-btn-card, .signin-btn-card, .modal-btn { width: 100%; background: #F2D5C4; border: none; padding: 0.8rem; border-radius: 60px; font-weight: 800; color: #3D2E44; margin-top: 1.5rem; cursor: pointer; }
+        .extra-link { text-align: center; margin-top: 1rem; font-size: 0.75rem; color: #F2D5C4; cursor: pointer; opacity: 0.7; }
+
+        .app-container { display: none; position: relative; z-index: 2; min-height: 100vh; padding: 1.5rem; }
+        .app-layout { display: flex; gap: 1.5rem; max-width: 1600px; margin: 0 auto; flex-wrap: wrap; }
+        .sidebar { width: 280px; background: rgba(61,46,68,0.85); backdrop-filter: blur(12px); border-radius: 2rem; padding: 1.5rem; border: 1px solid #F2D5C4; height: fit-content; }
+        .profile-card { text-align: center; margin-bottom: 1.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid rgba(242,213,196,0.3); }
+        .profile-avatar { width: 80px; height: 80px; margin: 0 auto 0.8rem; }
+        .profile-name { font-size: 1.4rem; font-weight: 800; color: #F2D5C4; }
+        .profile-email { font-size: 0.75rem; color: #F2D5C4; opacity: 0.8; }
+        .genre-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; margin-top: 0.5rem; }
+        .genre-tag { background: rgba(242,213,196,0.2); padding: 0.2rem 0.7rem; border-radius: 20px; font-size: 0.7rem; color: #F2D5C4; font-weight: 600; }
+        .invite-id { margin-top: 0.8rem; background: rgba(0,0,0,0.4); padding: 0.4rem; border-radius: 2rem; font-size: 0.75rem; text-align: center; word-break: break-all; color: #F2D5C4; cursor: pointer; font-weight: 600; }
+        .menu-item { padding: 0.7rem 1rem; margin: 0.3rem 0; border-radius: 2rem; color: #F2D5C4; cursor: pointer; transition: 0.1s; font-weight: 600; }
+        .menu-item:hover, .menu-item.active { background: rgba(242,213,196,0.25); transform: scale(1.01); }
+        .logout-item { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(242,213,196,0.3); }
+        .friend-section { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(242,213,196,0.3); }
+        .friend-name { color: #F2D5C4; font-weight: bold; cursor: pointer; }
+        .edit-friend { font-size: 0.7rem; opacity: 0.8; cursor: pointer; margin-left: 0.5rem; }
+
+        .main-content { flex: 1; min-width: 260px; background: rgba(61,46,68,0.5); backdrop-filter: blur(8px); border-radius: 2rem; padding: 1.8rem; border: 1px solid rgba(242,213,196,0.3); display: flex; flex-direction: column; gap: 1.2rem; }
+        .rooms-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 0.5rem; }
+        .rooms-header h2 { color: #F2D5C4; font-size: 1.8rem; }
+        .create-room-btn, .join-room-btn { background: #F2D5C4; border: none; padding: 0.6rem 1.2rem; border-radius: 2rem; font-weight: 800; color: #5F4467; cursor: pointer; transition: 0.1s; margin-left: 0.5rem; font-size: 0.9rem; }
+        .create-room-btn:hover, .join-room-btn:hover { background: #fde5d8; transform: translateY(-2px); }
+        .rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.8rem; margin-top: 1rem; }
+        .room-card {
+            background: linear-gradient(145deg, rgba(242,213,196,0.12), rgba(242,213,196,0.05));
+            border-radius: 2rem;
+            padding: 1.8rem;
+            cursor: pointer;
+            transition: 0.2s;
+            border: 1px solid rgba(242,213,196,0.3);
+            text-align: center;
+            backdrop-filter: blur(4px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+        }
+        .room-card:hover { background: rgba(242,213,196,0.2); transform: translateY(-6px); border-color: #F2D5C4; box-shadow: 0 15px 30px rgba(0,0,0,0.2); }
+        .room-title { font-weight: 800; color: #F2D5C4; margin-bottom: 1rem; font-size: 1.4rem; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+        .room-title::before { content: "📖"; font-size: 1.4rem; }
+        .circular-progress { width: 130px; height: 130px; margin: 0.5rem auto; position: relative; }
+        canvas.progress-canvas { width: 130px; height: 130px; }
+        .empty-rooms { text-align: center; padding: 2rem; color: #F2D5C4; opacity: 0.7; font-size: 1rem; }
+
+        .reader-panel { display: none; background: rgba(20,15,25,0.9); border-radius: 1.5rem; padding: 1rem; margin-top: 1rem; flex-direction: column; gap: 1rem; }
+        .epub-container { background: #FFF8F0; border-radius: 1rem; padding: 0.5rem; height: 70vh; overflow: auto; transition: all 0.2s; position: relative; }
+        .epub-view { height: 100%; background: inherit; padding: 0.5rem; border-radius: 0.5rem; }
+        .epub-view iframe { background: #FFF8F0 !important; color: #2A1F30 !important; transition: all 0.2s; }
+        .reader-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            background: rgba(242,213,196,0.15);
+            border-radius: 2rem;
+            padding: 0.5rem 1rem;
+            align-items: center;
+            justify-content: center;
+        }
+        .mode-btn {
+            background: #F2D5C4;
+            border: none;
+            border-radius: 2rem;
+            padding: 0.3rem 0.8rem;
+            font-weight: 600;
+            color: #5F4467;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        .mode-btn:hover { background: #fde5d8; transform: translateY(-2px); }
+        .font-size-control { display: flex; align-items: center; gap: 0.3rem; background: #2A1F30; padding: 0.2rem 0.6rem; border-radius: 2rem; }
+        .font-size-control span { color: #F2D5C4; font-weight: 600; cursor: pointer; padding: 0 0.3rem; }
+        .reader-controls { display: flex; flex-wrap: wrap; gap: 0.8rem; justify-content: space-between; align-items: center; background: rgba(242,213,196,0.1); border-radius: 1rem; padding: 0.8rem; }
+        .room-code { background: #2A1F30; padding: 0.4rem 1rem; border-radius: 2rem; font-size: 0.9rem; color: #F2D5C4; }
+        .copy-room-code, .fullscreen-btn { background: #F2D5C4; border: none; border-radius: 2rem; padding: 0.3rem 0.8rem; cursor: pointer; font-weight: 700; margin-left: 0.5rem; }
+        .tracker-buttons { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; font-size: 1rem; font-weight: 600; color: #F2D5C4; }
+        .close-reader { background: #5F4467; border: none; padding: 0.5rem 1.2rem; border-radius: 2rem; color: #F2D5C4; cursor: pointer; font-weight: 700; }
+
+        .fs-close-btn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #5F4467;
+            border: none;
+            border-radius: 2rem;
+            padding: 0.5rem 1.2rem;
+            color: #F2D5C4;
+            font-weight: 700;
+            cursor: pointer;
+            z-index: 9999;
+            display: none;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        .fs-close-btn:hover { background: #7a5a6e; }
+
+        /* Chat card (only inside app) */
+        .chat-card {
+            position: fixed;
+            bottom: 1.5rem;
+            right: 1.5rem;
+            width: 300px;
+            background: rgba(61,46,68,0.95);
+            backdrop-filter: blur(12px);
+            border-radius: 1.5rem;
+            border: 1px solid #F2D5C4;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            transition: 0.2s;
+        }
+        .chat-header {
+            background: #2A1F30;
+            padding: 0.6rem 1rem;
+            border-radius: 1.5rem 1.5rem 0 0;
+            color: #F2D5C4;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            cursor: pointer;
+        }
+        .chat-messages {
+            height: 250px;
+            overflow-y: auto;
+            padding: 0.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+        .chat-message {
+            background: rgba(242,213,196,0.15);
+            border-radius: 1rem;
+            padding: 0.3rem 0.6rem;
+            font-size: 0.8rem;
+            color: #F2D5C4;
+            word-break: break-word;
+        }
+        .chat-message.own {
+            background: #F2D5C4;
+            color: #3D2E44;
+            align-self: flex-end;
+        }
+        .chat-input-area {
+            display: flex;
+            padding: 0.5rem;
+            gap: 0.5rem;
+            border-top: 1px solid rgba(242,213,196,0.3);
+        }
+        .chat-input-area input {
+            flex: 1;
+            background: rgba(242,213,196,0.2);
+            border: none;
+            border-radius: 2rem;
+            padding: 0.4rem 0.8rem;
+            color: #F2D5C4;
+        }
+        .chat-input-area button {
+            background: #F2D5C4;
+            border: none;
+            border-radius: 2rem;
+            padding: 0.2rem 0.8rem;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        .hidden-chat { transform: translateY(calc(100% - 45px)); }
+
+        @media (max-width: 750px) {
+            .sidebar { width: 100%; }
+            .logo { font-size: 3rem; }
+            .corner { width: 70px; height: 70px; }
+            .epub-container { height: 55vh; }
+            .rooms-grid { grid-template-columns: 1fr; }
+            .chat-card { width: 260px; }
+        }
+        @media (orientation: landscape) and (max-width: 900px) {
+            .epub-container { height: 65vh; }
+            .reader-controls { flex-direction: column; align-items: stretch; }
+        }
+        .info-panel { background: rgba(242,213,196,0.1); border-radius: 1.5rem; padding: 1.8rem; text-align: center; color: #F2D5C4; }
+        .friend-list { margin: 1.2rem 0; display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; }
+        .friend-badge { background: rgba(242,213,196,0.2); padding: 0.4rem 1rem; border-radius: 2rem; display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+        .add-friend-form { display: flex; gap: 0.6rem; margin-top: 1.2rem; justify-content: center; flex-wrap: wrap; }
+        .add-friend-form input { background: rgba(242,213,196,0.15); border: 1px solid #F2D5C4; padding: 0.5rem 1rem; border-radius: 2rem; color: #F2D5C4; width: 200px; }
+        .cozy-btn { background: #F2D5C4; border: none; padding: 0.4rem 1.2rem; border-radius: 2rem; font-weight: 700; color: #5F4467; cursor: pointer; transition: 0.1s; }
+        .cozy-btn:hover { background: #fde5d8; transform: translateY(-2px); }
+    </style>
+</head>
+<body>
+
+<div class="bg-layer"><div class="blob layer1" style="width:400px;height:400px;top:-150px;left:-100px;"></div><div class="blob layer2" style="width:500px;height:500px;bottom:-200px;right:-150px;"></div><div class="blob layer3" style="width:300px;height:300px;top:40%;right:10%;"></div></div>
+<div id="sparkles"></div>
+
+<!-- HOMEPAGE -->
+<div id="homepage" class="homepage">
+    <div class="corner corner-top-left"><svg viewBox="0 0 100 100"><path d="M15 85 Q15 15 85 15" stroke="#F2D5C4" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M8 92 Q8 8 92 8" stroke="#F2D5C4" stroke-width="1.2" fill="none" opacity="0.5"/><circle cx="15" cy="85" r="3" fill="#F2D5C4" opacity="0.8"/><circle cx="85" cy="15" r="3" fill="#F2D5C4" opacity="0.8"/></svg></div>
+    <div class="corner corner-top-right"><svg viewBox="0 0 100 100"><path d="M15 85 Q15 15 85 15" stroke="#F2D5C4" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M8 92 Q8 8 92 8" stroke="#F2D5C4" stroke-width="1.2" fill="none" opacity="0.5"/><circle cx="15" cy="85" r="3" fill="#F2D5C4" opacity="0.8"/><circle cx="85" cy="15" r="3" fill="#F2D5C4" opacity="0.8"/></svg></div>
+    <div class="corner corner-bottom-left"><svg viewBox="0 0 100 100"><path d="M15 85 Q15 15 85 15" stroke="#F2D5C4" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M8 92 Q8 8 92 8" stroke="#F2D5C4" stroke-width="1.2" fill="none" opacity="0.5"/><circle cx="15" cy="85" r="3" fill="#F2D5C4" opacity="0.8"/><circle cx="85" cy="15" r="3" fill="#F2D5C4" opacity="0.8"/></svg></div>
+    <div class="corner corner-bottom-right"><svg viewBox="0 0 100 100"><path d="M15 85 Q15 15 85 15" stroke="#F2D5C4" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M8 92 Q8 8 92 8" stroke="#F2D5C4" stroke-width="1.2" fill="none" opacity="0.5"/><circle cx="15" cy="85" r="3" fill="#F2D5C4" opacity="0.8"/><circle cx="85" cy="15" r="3" fill="#F2D5C4" opacity="0.8"/></svg></div>
+    <div class="logo">pagepals</div>
+    <div class="tagline">read together, stay cozy</div>
+    <div class="description">a quiet corner for you and your best friend.</div>
+    <div class="button-group">
+        <button class="btn-primary" id="getStartedBtn">get started →</button>
+        <button class="btn-secondary" id="signInBtn">sign in ★</button>
+    </div>
+    <div class="tiny-features"><span>📚 upload epub</span><span>👥 shared progress</span><span>💾 auto-saves</span></div>
+</div>
+
+<!-- SIGNUP OVERLAY -->
+<div id="signupOverlay" class="signup-overlay"><div class="signup-card"><button class="close-card" id="closeCardBtn">✕</button><h2>welcome to pagepals</h2><div class="sub">create your cozy profile</div>
+    <div class="input-group"><label>your name</label><input type="text" id="signupName" placeholder="cozy reader"></div>
+    <div class="input-group"><label>email</label><input type="email" id="signupEmail" placeholder="friend@pagepals.com"></div>
+    <div class="avatar-section"><label>pick your reading buddy</label><div class="avatar-grid" id="signupAvatarGrid">
+        <div class="avatar-option" data-avatar="book"><svg class="avatar-svg" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><path d="M28 35 L40 30 L52 35 L52 55 L40 50 L28 55 Z" fill="#E7C5B8" stroke="#F2D5C4" stroke-width="1.2"/><rect x="35" y="38" width="10" height="12" fill="#F2D5C4" rx="2"/><circle cx="40" cy="48" r="3" fill="#FFF"/><path d="M32 30 L48 30" stroke="#F2D5C4" stroke-width="1.5"/></svg><div class="avatar-name">bookish</div></div>
+        <div class="avatar-option" data-avatar="mug"><svg class="avatar-svg" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><rect x="30" y="38" width="20" height="18" rx="3" fill="#F2D5C4" stroke="#F2D5C4"/><path d="M50 42 C55 42, 55 52, 50 52" stroke="#F2D5C4" fill="none"/><circle cx="40" cy="48" r="2.5" fill="#FFF"/><path d="M35 30 L45 30" stroke="#F2D5C4"/></svg><div class="avatar-name">cozy mug</div></div>
+        <div class="avatar-option" data-avatar="glasses"><svg class="avatar-svg" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><circle cx="32" cy="40" r="5" fill="none" stroke="#F2D5C4" stroke-width="2"/><circle cx="48" cy="40" r="5" fill="none" stroke="#F2D5C4" stroke-width="2"/><line x1="37" y1="40" x2="43" y2="40" stroke="#F2D5C4" stroke-width="2"/><path d="M30 30 Q40 25 50 30" stroke="#F2D5C4" fill="none"/></svg><div class="avatar-name">clever</div></div>
+        <div class="avatar-option" data-avatar="star"><svg class="avatar-svg" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><path d="M40 28 L43 36 L52 37 L45 43 L47 52 L40 47 L33 52 L35 43 L28 37 L37 36 Z" fill="#E7C5B8" stroke="#F2D5C4"/><circle cx="40" cy="45" r="2" fill="#F2D5C4"/><path d="M35 32 Q40 30 45 32" stroke="#F2D5C4" fill="none"/></svg><div class="avatar-name">starry</div></div>
+    </div></div>
+    <div class="genre-section"><label>favorite genres (add your own)</label><div class="genre-grid" id="signupGenreGrid">
+        <button type="button" class="genre-pill" data-genre="romance">romance</button><button type="button" class="genre-pill" data-genre="fantasy">fantasy</button><button type="button" class="genre-pill" data-genre="mystery">mystery</button><button type="button" class="genre-pill" data-genre="horror">horror</button><button type="button" class="genre-pill" data-genre="literary">literary</button><button type="button" class="genre-pill" data-genre="sci-fi">sci-fi</button>
+    </div><div class="custom-genre-input"><input type="text" id="customGenreInput" placeholder="e.g., poetry, thriller..."><button class="add-genre-btn" id="addGenreBtn">+ add</button></div></div>
+    <button class="signup-btn-card" id="finalSignupBtn">sign up — let's go →</button>
+    <div class="extra-link" id="switchToSigninFromSignup">already have an account? sign in →</div>
+</div></div>
+
+<!-- SIGNIN OVERLAY -->
+<div id="signinOverlay" class="signin-overlay"><div class="signin-card"><button class="close-card" id="closeSigninBtn">✕</button><h2>welcome back</h2><div class="sub">sign in to your cozy corner</div>
+    <div class="input-group"><label>email</label><input type="email" id="signinEmail" placeholder="your email"></div>
+    <button class="signin-btn-card" id="doSigninBtn">sign in →</button>
+    <div class="extra-link" id="switchToSignupFromSignin">new here? create an account →</div>
+    <div class="extra-link" id="demoAccountBtn" style="margin-top:0.5rem;">✨ use demo account ✨</div>
+</div></div>
+
+<!-- MODALS (create / join) -->
+<div id="createRoomModal" class="modal-overlay"><div class="modal-card"><button class="close-card" data-close="createRoomModal">✕</button><h2>create a reading room</h2><div class="sub">upload an EPUB file</div>
+    <div class="input-group"><label>room name</label><input type="text" id="modalRoomName" placeholder="e.g., Cozy Thursdays"></div>
+    <div class="input-group"><label>book file (.epub)</label><input type="file" id="modalEpubFile" accept=".epub"></div>
+    <button class="modal-btn" id="confirmCreateRoom">create room →</button>
+</div></div>
+
+<div id="joinRoomModal" class="modal-overlay"><div class="modal-card"><button class="close-card" data-close="joinRoomModal">✕</button><h2>join a room</h2><div class="sub">paste the room ID you received</div>
+    <div class="input-group"><label>room ID</label><input type="text" id="modalRoomId" placeholder="e.g., X7G3K9L2"></div>
+    <div class="input-group"><label>name for this room (optional)</label><input type="text" id="modalRoomAlias" placeholder="Shared Room"></div>
+    <button class="modal-btn" id="confirmJoinRoom">join →</button>
+</div></div>
+
+<!-- MAIN APP -->
+<div id="appContainer" class="app-container">
+    <div class="app-layout">
+        <div class="sidebar">
+            <div class="profile-card">
+                <div class="profile-avatar" id="profileAvatar"></div>
+                <div class="profile-name" id="profileName"></div>
+                <div class="profile-email" id="profileEmail"></div>
+                <div class="genre-tags" id="profileGenres"></div>
+                <div class="invite-id" id="inviteIdDisplay" title="click to copy"></div>
+            </div>
+            <div class="menu-item" data-panel="rooms">📚 Rooms</div>
+            <div class="menu-item" data-panel="friends">👯 Friends</div>
+            <div class="menu-item" data-panel="settings">⚙️ Settings</div>
+            <div class="logout-item menu-item" id="logoutBtn">🚪 Logout</div>
+            <div class="friend-section">
+                <div style="color:#F2D5C4; margin-bottom:0.5rem;">🧸 reading with</div>
+                <div id="friendDisplay"></div>
+            </div>
+        </div>
+        <div class="main-content">
+            <div id="roomsView">
+                <div class="rooms-header">
+                    <h2>your rooms</h2>
+                    <div><button class="create-room-btn" id="openCreateRoomModal">+ create a room</button><button class="join-room-btn" id="openJoinRoomModal">🔗 join a room</button></div>
+                </div>
+                <div id="roomsGrid" class="rooms-grid"></div>
+            </div>
+            <div id="friendsView" style="display:none;" class="info-panel">
+                <h3>👯 friends & invites</h3>
+                <p><strong>Your invite ID:</strong> <span id="friendsInviteId"></span> <button id="copyFriendsInvite" class="cozy-btn">copy</button></p>
+                <hr><h4>your friends</h4>
+                <div id="friendList" class="friend-list"></div>
+                <div class="add-friend-form">
+                    <input type="text" id="friendInviteId" placeholder="enter friend's invite ID">
+                    <button id="addFriendBtn" class="cozy-btn">add friend</button>
+                </div>
+            </div>
+            <div id="settingsView" style="display:none;" class="info-panel">
+                <h3>⚙️ edit profile</h3>
+                <div class="input-group"><label>your name</label><input type="text" id="editName" placeholder="name"></div>
+                <div><label>your avatar</label><div class="avatar-grid" id="settingsAvatarGrid"></div></div>
+                <div><label>your genres</label><div class="genre-grid" id="settingsGenreGrid"></div><div class="custom-genre-input"><input type="text" id="settingsCustomGenre" placeholder="add genre..."><button id="settingsAddGenreBtn" class="add-genre-btn">+ add</button></div></div>
+                <button id="saveProfileBtn" class="modal-btn">save changes</button>
+            </div>
+            <div id="readerPanel" class="reader-panel">
+                <div class="epub-container"><div id="epubView" class="epub-view"></div></div>
+                <div class="reader-toolbar">
+                    <button class="mode-btn" data-bg="#FFF8F0" data-color="#2A1F30">☀️ Light</button>
+                    <button class="mode-btn" data-bg="#FDF0D5" data-color="#4A3B2C">📜 Sepia</button>
+                    <button class="mode-btn" data-bg="#1E1E2E" data-color="#F2D5C4">🌙 Dark</button>
+                    <div class="font-size-control">
+                        <span id="fontMinus">A-</span>
+                        <span id="fontPlus">A+</span>
+                    </div>
+                </div>
+                <div class="reader-controls">
+                    <div class="room-code">Room ID: <span id="roomCodeSpan"></span> <button id="copyRoomCodeBtn" class="copy-room-code">copy</button></div>
+                    <div class="tracker-buttons">
+                        <span>📖 your page: <strong id="myPageReader">0</strong> / <span id="totalPagesReader">0</span></span>
+                        <span>🧸 friend's page: <strong id="friendPageReader">0</strong></span>
+                        <button id="fullscreenBtn" class="fullscreen-btn">⛶ open book</button>
+                        <button id="closeReaderBtn" class="close-reader">close book</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Chat card -->
+    <div id="chatCard" class="chat-card">
+        <div class="chat-header">
+            <span>💬 reading together</span>
+            <span id="toggleChat">−</span>
+        </div>
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="chat-input-area">
+            <input type="text" id="chatInput" placeholder="message...">
+            <button id="sendChatBtn">➤</button>
+        </div>
+    </div>
+</div>
+
+<div id="fsCloseBtn" class="fs-close-btn">✕ close book</div>
+
+<script>
+    // ========== FIREBASE CONFIGURATION (YOUR KEYS) ==========
+    const firebaseConfig = {
+        apiKey: "AIzaSyCN6N2VyS20xzwIUHipZTHafM_cDpyzCs8",
+        authDomain: "pagepals-a42ef.firebaseapp.com",
+        projectId: "pagepals-a42ef",
+        storageBucket: "pagepals-a42ef.firebasestorage.app",
+        messagingSenderId: "572118723047",
+        appId: "1:572118723047:web:439fdfda16ee19a4efb542",
+        measurementId: "G-GQJ6RVNGX0"
+    };
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const auth = firebase.auth();
+
+    // ========== GLOBAL STATE ==========
+    let user = null;          // local user profile (name, email, avatar, genres)
+    let currentUserId = null; // Firebase auth UID
+    let currentRoomId = null;
+    let currentRoomObj = null;
+    let unsubscribePage = null;
+    let unsubscribeChat = null;
+
+    // EPUB reader state
+    let currentBook = null, currentRendition = null;
+    let currentIframeDoc = null;
+    let currentFontSize = 100;
+
+    // Helper: generate random invite ID
+    function generateInviteId() { return Math.random().toString(36).substring(2, 10).toUpperCase(); }
+
+    // ========== LOCAL STORAGE (profile, rooms, friends) ==========
+    function saveUserToLocal() { if(user) localStorage.setItem('pagepals_user', JSON.stringify(user)); }
+    function loadUserFromLocal() { const saved = localStorage.getItem('pagepals_user'); if(saved) { user = JSON.parse(saved); return true; } return false; }
+    function saveRoomsToLocal() { if(window.localRooms) localStorage.setItem('pagepals_rooms', JSON.stringify(window.localRooms)); }
+    function loadRoomsFromLocal() { const saved = localStorage.getItem('pagepals_rooms'); if(saved) window.localRooms = JSON.parse(saved); else window.localRooms = []; }
+
+    // ========== FIREBASE AUTH & SYNC ==========
+    async function initFirebaseAuth() {
+        await auth.signInAnonymously();
+        currentUserId = auth.currentUser.uid;
+        console.log("Firebase user ID:", currentUserId);
+        if(user) {
+            await db.collection('users').doc(currentUserId).set({
+                name: user.name,
+                email: user.email,
+                avatar: user.avatar,
+                genres: user.genres,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+        }
+    }
+
+    async function createFirestoreRoom(roomName, bookName) {
+        const roomId = generateInviteId();
+        await db.collection('rooms').doc(roomId).set({
+            name: roomName,
+            bookName: bookName,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            ownerId: currentUserId
+        });
+        await db.collection('rooms').doc(roomId).collection('sync').doc('page').set({ myPage: 0, friendPage: 0 });
+        return roomId;
+    }
+
+    function subscribeToPageSync(roomId) {
+        if(unsubscribePage) unsubscribePage();
+        const pageRef = db.collection('rooms').doc(roomId).collection('sync').doc('page');
+        unsubscribePage = pageRef.onSnapshot((snap) => {
+            if(snap.exists && currentRoomObj) {
+                const data = snap.data();
+                const friendPage = data.friendPage || 0;
+                document.getElementById('friendPageReader').innerText = friendPage;
+                currentRoomObj.friendPage = friendPage;
+                renderRooms(); // update combined circles
+            }
+        });
+    }
+
+    async function updateMyPage(roomId, myPage) {
+        const pageRef = db.collection('rooms').doc(roomId).collection('sync').doc('page');
+        await pageRef.set({ myPage: myPage }, { merge: true });
+    }
+
+    function subscribeToChat(roomId) {
+        if(unsubscribeChat) unsubscribeChat();
+        const messagesRef = db.collection('rooms').doc(roomId).collection('messages').orderBy('timestamp', 'asc');
+        unsubscribeChat = messagesRef.onSnapshot((snapshot) => {
+            const container = document.getElementById('chatMessages');
+            container.innerHTML = '';
+            snapshot.forEach(doc => {
+                const msg = doc.data();
+                const isOwn = msg.userId === currentUserId;
+                const div = document.createElement('div');
+                div.className = `chat-message ${isOwn ? 'own' : ''}`;
+                div.innerText = `${msg.userName}: ${msg.text}`;
+                container.appendChild(div);
+            });
+            container.scrollTop = container.scrollHeight;
+        });
+    }
+
+    async function sendChatMessage(roomId, text) {
+        if(!text.trim()) return;
+        await db.collection('rooms').doc(roomId).collection('messages').add({
+            text: text,
+            userId: currentUserId,
+            userName: user?.name || "Reader",
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+    }
+
+    // ========== ROOMS & READER ==========
+    function drawProgressCircle(canvasId, percent) {
+        const canvas = document.getElementById(canvasId);
+        if(!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const size = 130;
+        canvas.width = size; canvas.height = size;
+        const center = size/2;
+        const radius = size*0.38;
+        const start = -0.5 * Math.PI;
+        const end = start + (percent/100) * 2 * Math.PI;
+        ctx.clearRect(0,0,size,size);
+        ctx.beginPath(); ctx.arc(center, center, radius, 0, 2*Math.PI); ctx.fillStyle = '#3D2E44'; ctx.fill();
+        ctx.beginPath(); ctx.arc(center, center, radius, start, end); ctx.strokeStyle = '#F2D5C4'; ctx.lineWidth = 8; ctx.stroke();
+        ctx.fillStyle = '#F2D5C4'; ctx.font = 'bold 24px Nunito'; ctx.fillText(percent+'%', center-26, center+10);
+    }
+
+    function renderRooms() {
+        const grid = document.getElementById('roomsGrid');
+        const roomsList = window.localRooms || [];
+        if(!roomsList.length) { grid.innerHTML = '<div class="empty-rooms">✨ no rooms yet — create or join one ✨</div>'; return; }
+        grid.innerHTML = roomsList.map(room => {
+            const my = room.myPage || 0;
+            const friend = room.friendPage || 0;
+            const total = room.totalPages || 100;
+            const together = Math.min(my, friend);
+            const percent = Math.floor((together / total) * 100);
+            const canvasId = `progress_${room.id}`;
+            setTimeout(() => drawProgressCircle(canvasId, percent), 10);
+            return `<div class="room-card" data-id="${room.id}"><div class="room-title">${escapeHtml(room.name)}</div><div class="circular-progress"><canvas id="${canvasId}" width="130" height="130" class="progress-canvas"></canvas></div></div>`;
+        }).join('');
+        document.querySelectorAll('.room-card').forEach(card => {
+            card.addEventListener('click', () => openRoom(window.localRooms.find(r => r.id == card.dataset.id)));
+        });
+        roomsList.forEach(room => {
+            const my = room.myPage || 0;
+            const friend = room.friendPage || 0;
+            const total = room.totalPages || 100;
+            const together = Math.min(my, friend);
+            const percent = Math.floor((together / total) * 100);
+            drawProgressCircle(`progress_${room.id}`, percent);
+        });
+    }
+
+    async function openRoom(room) {
+        if(currentRendition) { currentRendition.destroy(); currentRendition = null; currentBook = null; }
+        currentRoomObj = room;
+        currentRoomId = room.id;
+        document.getElementById('readerPanel').style.display = 'flex';
+        document.getElementById('roomsView').style.display = 'none';
+        document.getElementById('friendsView').style.display = 'none';
+        document.getElementById('settingsView').style.display = 'none';
+        document.getElementById('roomCodeSpan').innerText = room.id;
+        document.getElementById('totalPagesReader').innerText = room.totalPages || 100;
+        document.getElementById('myPageReader').innerText = room.myPage || 0;
+        document.getElementById('friendPageReader').innerText = room.friendPage || 0;
+        if(room.bookData) {
+            const blob = new Blob([room.bookData], { type: 'application/epub+zip' });
+            const url = URL.createObjectURL(blob);
+            currentBook = ePub(url);
+            currentRendition = currentBook.renderTo("epubView", { width: "100%", height: "100%" });
+            currentRendition.on("rendered", () => {
+                const iframe = document.querySelector("#epubView iframe");
+                if(iframe && iframe.contentDocument) {
+                    currentIframeDoc = iframe.contentDocument;
+                    applyModeToReader("#FFF8F0", "#2A1F30");
+                    applyFontSize();
+                }
+            });
+            currentRendition.display();
+            await currentBook.ready;
+            await currentBook.locations.generate(1000);
+            const total = currentBook.locations.length();
+            room.totalPages = total;
+            if(room.myPage === undefined) room.myPage = 0;
+            saveRoomsToLocal();
+            document.getElementById('totalPagesReader').innerText = total;
+            currentRendition.on("relocated", async (location) => {
+                const cfi = location.start.cfi;
+                const loc = await currentBook.locations.locationFromCfi(cfi);
+                if(loc !== undefined) {
+                    room.myPage = loc;
+                    document.getElementById('myPageReader').innerText = loc;
+                    if(currentRoomId) await updateMyPage(currentRoomId, loc);
+                    saveRoomsToLocal();
+                    renderRooms();
+                }
+            });
+        } else {
+            document.getElementById('epubView').innerHTML = '<div style="padding:2rem; text-align:center; background:#FFF8F0; color:#2A1F30;">No book uploaded for this room. Only page tracking available.</div>';
+            currentIframeDoc = null;
+        }
+        if(currentRoomId) {
+            subscribeToPageSync(currentRoomId);
+            subscribeToChat(currentRoomId);
+        }
+    }
+
+    function closeReader() {
+        if(unsubscribePage) unsubscribePage();
+        if(unsubscribeChat) unsubscribeChat();
+        if(currentRendition) { currentRendition.destroy(); currentRendition = null; currentBook = null; }
+        currentRoomObj = null;
+        currentRoomId = null;
+        currentIframeDoc = null;
+        document.getElementById('readerPanel').style.display = 'none';
+        document.getElementById('roomsView').style.display = 'block';
+        renderRooms();
+        if (document.fullscreenElement) document.exitFullscreen();
+    }
+
+    function applyModeToReader(bgColor, textColor) {
+        if(currentIframeDoc) {
+            let style = currentIframeDoc.querySelector('#pagepals-mode');
+            if(!style) {
+                style = currentIframeDoc.createElement('style');
+                style.id = 'pagepals-mode';
+                currentIframeDoc.head.appendChild(style);
+            }
+            style.textContent = `body { background: ${bgColor} !important; color: ${textColor} !important; }`;
+        }
+    }
+    function applyFontSize() {
+        if(currentIframeDoc) {
+            let style = currentIframeDoc.querySelector('#pagepals-fontsize');
+            if(!style) {
+                style = currentIframeDoc.createElement('style');
+                style.id = 'pagepals-fontsize';
+                currentIframeDoc.head.appendChild(style);
+            }
+            style.textContent = `body { font-size: ${currentFontSize}% !important; }`;
+        }
+    }
+
+    // ========== SIGNUP / SIGNIN LOGIC (with Firebase) ==========
+    let selectedAvatar = 'book';
+    let selectedGenres = [];
+    function updateSelectedAvatar() { document.querySelectorAll('#signupAvatarGrid .avatar-option').forEach(opt => { if(opt.dataset.avatar === selectedAvatar) opt.classList.add('selected'); else opt.classList.remove('selected'); }); }
+    function updateGenrePills() { document.querySelectorAll('#signupGenreGrid .genre-pill').forEach(pill => { if(selectedGenres.includes(pill.dataset.genre)) pill.classList.add('selected'); else pill.classList.remove('selected'); }); }
+    document.querySelectorAll('#signupAvatarGrid .avatar-option').forEach(opt => opt.addEventListener('click', () => { selectedAvatar = opt.dataset.avatar; updateSelectedAvatar(); }));
+    document.querySelectorAll('#signupGenreGrid .genre-pill').forEach(pill => pill.addEventListener('click', () => { const g = pill.dataset.genre; if(selectedGenres.includes(g)) selectedGenres = selectedGenres.filter(x=>x!==g); else selectedGenres.push(g); updateGenrePills(); }));
+    document.getElementById('addGenreBtn').addEventListener('click', () => { const val = document.getElementById('customGenreInput').value.trim().toLowerCase(); if(val && !selectedGenres.includes(val)) { selectedGenres.push(val); updateGenrePills(); document.getElementById('customGenreInput').value = ''; } });
+
+    document.getElementById('finalSignupBtn').addEventListener('click', async () => {
+        const name = document.getElementById('signupName').value.trim();
+        const email = document.getElementById('signupEmail').value.trim().toLowerCase();
+        if(!name || !email) { alert("Enter name and email"); return; }
+        user = { name, email, avatar: selectedAvatar, genres: selectedGenres, inviteId: generateInviteId() };
+        saveUserToLocal();
+        await initFirebaseAuth();
+        await db.collection('users').doc(currentUserId).set(user);
+        loadRoomsFromLocal();
+        document.getElementById('signupOverlay').classList.remove('show');
+        document.getElementById('homepage').style.display = 'none';
+        document.getElementById('appContainer').style.display = 'block';
+        renderApp();
+    });
+    document.getElementById('getStartedBtn').addEventListener('click', () => document.getElementById('signupOverlay').classList.add('show'));
+    document.getElementById('closeCardBtn').addEventListener('click', () => document.getElementById('signupOverlay').classList.remove('show'));
+    document.getElementById('signupOverlay').addEventListener('click', e => { if(e.target === document.getElementById('signupOverlay')) document.getElementById('signupOverlay').classList.remove('show'); });
+    document.getElementById('signInBtn').addEventListener('click', () => document.getElementById('signinOverlay').classList.add('show'));
+    document.getElementById('closeSigninBtn').addEventListener('click', () => document.getElementById('signinOverlay').classList.remove('show'));
+    document.getElementById('signinOverlay').addEventListener('click', e => { if(e.target === document.getElementById('signinOverlay')) document.getElementById('signinOverlay').classList.remove('show'); });
+    document.getElementById('doSigninBtn').addEventListener('click', async () => {
+        const email = document.getElementById('signinEmail').value.trim().toLowerCase();
+        if(!email) { alert("Enter email"); return; }
+        const saved = localStorage.getItem('pagepals_user');
+        if(saved) {
+            const existing = JSON.parse(saved);
+            if(existing.email === email) {
+                user = existing;
+                saveUserToLocal();
+                await initFirebaseAuth();
+                loadRoomsFromLocal();
+                document.getElementById('signinOverlay').classList.remove('show');
+                document.getElementById('homepage').style.display = 'none';
+                document.getElementById('appContainer').style.display = 'block';
+                renderApp();
+            } else alert("No account with that email");
+        } else alert("No accounts found. Create one first.");
+    });
+    document.getElementById('switchToSignupFromSignin').addEventListener('click', () => { document.getElementById('signinOverlay').classList.remove('show'); document.getElementById('signupOverlay').classList.add('show'); });
+    document.getElementById('switchToSigninFromSignup').addEventListener('click', () => { document.getElementById('signupOverlay').classList.remove('show'); document.getElementById('signinOverlay').classList.add('show'); });
+    document.getElementById('demoAccountBtn').addEventListener('click', async () => {
+        user = { name: "Demo Reader", email: "demo@pagepals.com", avatar: "book", genres: ["cozy","fantasy"], inviteId: generateInviteId() };
+        saveUserToLocal();
+        await initFirebaseAuth();
+        await db.collection('users').doc(currentUserId).set(user);
+        loadRoomsFromLocal();
+        document.getElementById('signinOverlay').classList.remove('show');
+        document.getElementById('homepage').style.display = 'none';
+        document.getElementById('appContainer').style.display = 'block';
+        renderApp();
+    });
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+        localStorage.removeItem('pagepals_user');
+        user = null;
+        window.localRooms = [];
+        await auth.signOut();
+        document.getElementById('appContainer').style.display = 'none';
+        document.getElementById('homepage').style.display = 'flex';
+    });
+
+    // Create room (local + Firestore)
+    document.getElementById('openCreateRoomModal').addEventListener('click', () => showModal('createRoomModal'));
+    document.getElementById('confirmCreateRoom').addEventListener('click', async () => {
+        const roomName = document.getElementById('modalRoomName').value.trim();
+        if(!roomName) { alert("Enter a room name"); return; }
+        const fileInput = document.getElementById('modalEpubFile');
+        if(!fileInput.files.length) { alert("Select an EPUB file"); return; }
+        const file = fileInput.files[0];
+        const arrayBuffer = await file.arrayBuffer();
+        const roomId = generateInviteId();
+        const newRoom = {
+            id: roomId,
+            name: roomName,
+            bookName: file.name,
+            totalPages: 100,
+            myPage: 0,
+            friendPage: 0,
+            bookData: arrayBuffer
+        };
+        if(!window.localRooms) window.localRooms = [];
+        window.localRooms.push(newRoom);
+        saveRoomsToLocal();
+        await createFirestoreRoom(roomName, file.name);
+        renderRooms();
+        alert(`Room created! Share room ID: ${roomId}`);
+        hideModal('createRoomModal');
+        document.getElementById('modalRoomName').value = '';
+        document.getElementById('modalEpubFile').value = '';
+    });
+
+    // Join room (adds local placeholder)
+    document.getElementById('openJoinRoomModal').addEventListener('click', () => showModal('joinRoomModal'));
+    document.getElementById('confirmJoinRoom').addEventListener('click', () => {
+        const roomId = document.getElementById('modalRoomId').value.trim().toUpperCase();
+        if(!roomId) { alert("Enter room ID"); return; }
+        if(window.localRooms && window.localRooms.some(r => r.id === roomId)) { alert("Already have this room"); return; }
+        const alias = document.getElementById('modalRoomAlias').value.trim();
+        const roomName = alias || `Room ${roomId.substring(0,4)}`;
+        const newRoom = { id: roomId, name: roomName, bookName: "shared book", totalPages: 100, myPage: 0, friendPage: 0, bookData: null };
+        if(!window.localRooms) window.localRooms = [];
+        window.localRooms.push(newRoom);
+        saveRoomsToLocal();
+        renderRooms();
+        alert(`Room "${roomName}" added`);
+        hideModal('joinRoomModal');
+        document.getElementById('modalRoomId').value = '';
+        document.getElementById('modalRoomAlias').value = '';
+    });
+
+    // Friends panel (local)
+    window.localFriends = JSON.parse(localStorage.getItem('pagepals_friends') || '[]');
+    document.getElementById('addFriendBtn').addEventListener('click', () => {
+        const inviteId = document.getElementById('friendInviteId').value.trim().toUpperCase();
+        if(!inviteId) return;
+        if(window.localFriends.some(f => f.inviteId === inviteId)) { alert("Already friends"); return; }
+        window.localFriends.push({ inviteId, name: null });
+        localStorage.setItem('pagepals_friends', JSON.stringify(window.localFriends));
+        renderFriendsUI();
+        updateFriendDisplay();
+        document.getElementById('friendInviteId').value = '';
+    });
+    document.getElementById('copyFriendsInvite').addEventListener('click', () => {
+        if(user?.inviteId) { navigator.clipboard.writeText(user.inviteId); alert("Invite ID copied"); }
+    });
+    document.getElementById('inviteIdDisplay').addEventListener('click', () => {
+        if(user?.inviteId) { navigator.clipboard.writeText(user.inviteId); alert("Your ID copied"); }
+    });
+    document.getElementById('copyRoomCodeBtn').addEventListener('click', () => {
+        if(currentRoomObj?.id) { navigator.clipboard.writeText(currentRoomObj.id); alert("Room ID copied"); }
+        else alert("No room open");
+    });
+    document.getElementById('fullscreenBtn').addEventListener('click', toggleFullscreen);
+    document.getElementById('closeReaderBtn').addEventListener('click', closeReader);
+    document.getElementById('sendChatBtn').addEventListener('click', () => {
+        const input = document.getElementById('chatInput');
+        if(input.value.trim() && currentRoomId) {
+            sendChatMessage(currentRoomId, input.value);
+            input.value = '';
+        }
+    });
+    document.getElementById('toggleChat').addEventListener('click', () => {
+        document.getElementById('chatCard').classList.toggle('hidden-chat');
+    });
+
+    // Mode and font size
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const bg = btn.getAttribute('data-bg');
+            const color = btn.getAttribute('data-color');
+            applyModeToReader(bg, color);
+        });
+    });
+    document.getElementById('fontMinus').addEventListener('click', () => { currentFontSize = Math.max(70, currentFontSize - 10); applyFontSize(); });
+    document.getElementById('fontPlus').addEventListener('click', () => { currentFontSize = Math.min(150, currentFontSize + 10); applyFontSize(); });
+
+    function toggleFullscreen() {
+        const elem = document.querySelector('.epub-container');
+        if (!document.fullscreenElement) {
+            elem.requestFullscreen().then(() => fsCloseBtn.style.display = 'block').catch(err => alert(`Error: ${err.message}`));
+        } else {
+            document.exitFullscreen().then(() => fsCloseBtn.style.display = 'none');
+        }
+    }
+    const fsCloseBtn = document.getElementById('fsCloseBtn');
+    document.addEventListener('fullscreenchange', () => {
+        fsCloseBtn.style.display = document.fullscreenElement ? 'block' : 'none';
+    });
+    fsCloseBtn.addEventListener('click', () => { closeReader(); if (document.fullscreenElement) document.exitFullscreen(); });
+
+    function showModal(id) { document.getElementById(id).classList.add('show'); }
+    function hideModal(id) { document.getElementById(id).classList.remove('show'); }
+    document.querySelectorAll('.close-card[data-close]').forEach(btn => btn.addEventListener('click', () => hideModal(btn.dataset.close)));
+    document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if(e.target === o) o.classList.remove('show'); }));
+
+    // Profile settings
+    const avatarList = ['book','mug','glasses','star'];
+    const avatarMap = {
+        book: '<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><path d="M28 35 L40 30 L52 35 L52 55 L40 50 L28 55 Z" fill="#E7C5B8" stroke="#F2D5C4" stroke-width="1.2"/><rect x="35" y="38" width="10" height="12" fill="#F2D5C4" rx="2"/><circle cx="40" cy="48" r="3" fill="#FFF"/><path d="M32 30 L48 30" stroke="#F2D5C4" stroke-width="1.5"/></svg>',
+        mug: '<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><rect x="30" y="38" width="20" height="18" rx="3" fill="#F2D5C4" stroke="#F2D5C4"/><path d="M50 42 C55 42, 55 52, 50 52" stroke="#F2D5C4" fill="none"/><circle cx="40" cy="48" r="2.5" fill="#FFF"/><path d="M35 30 L45 30" stroke="#F2D5C4"/></svg>',
+        glasses: '<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><circle cx="32" cy="40" r="5" fill="none" stroke="#F2D5C4" stroke-width="2"/><circle cx="48" cy="40" r="5" fill="none" stroke="#F2D5C4" stroke-width="2"/><line x1="37" y1="40" x2="43" y2="40" stroke="#F2D5C4" stroke-width="2"/><path d="M30 30 Q40 25 50 30" stroke="#F2D5C4" fill="none"/></svg>',
+        star: '<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="#3D2E44" stroke="#F2D5C4" stroke-width="1.5"/><path d="M40 28 L43 36 L52 37 L45 43 L47 52 L40 47 L33 52 L35 43 L28 37 L37 36 Z" fill="#E7C5B8" stroke="#F2D5C4"/><circle cx="40" cy="45" r="2" fill="#F2D5C4"/><path d="M35 32 Q40 30 45 32" stroke="#F2D5C4" fill="none"/></svg>'
+    };
+    function loadSettingsForm() {
+        if(!user) return;
+        document.getElementById('editName').value = user.name;
+        const container = document.getElementById('settingsAvatarGrid');
+        container.innerHTML = '';
+        avatarList.forEach(av => {
+            const div = document.createElement('div');
+            div.className = 'avatar-option' + (user.avatar === av ? ' selected' : '');
+            div.setAttribute('data-avatar', av);
+            div.innerHTML = `<div class="avatar-svg">${avatarMap[av]}</div><div class="avatar-name">${av}</div>`;
+            div.addEventListener('click', () => {
+                document.querySelectorAll('#settingsAvatarGrid .avatar-option').forEach(o => o.classList.remove('selected'));
+                div.classList.add('selected');
+                user.avatar = av;
+                saveUserToLocal();
+                renderApp();
+            });
+            container.appendChild(div);
+        });
+        const genreContainer = document.getElementById('settingsGenreGrid');
+        genreContainer.innerHTML = '';
+        const allGenres = [...new Set([...(user.genres || []), 'romance','fantasy','mystery','horror','literary','sci-fi'])];
+        allGenres.forEach(g => {
+            const pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = 'genre-pill' + ((user.genres || []).includes(g) ? ' selected' : '');
+            pill.innerText = g;
+            pill.addEventListener('click', () => {
+                if(pill.classList.contains('selected')) {
+                    pill.classList.remove('selected');
+                    user.genres = (user.genres || []).filter(x => x !== g);
+                } else {
+                    pill.classList.add('selected');
+                    user.genres = [...(user.genres || []), g];
+                }
+                saveUserToLocal();
+                renderApp();
+            });
+            genreContainer.appendChild(pill);
+        });
+    }
+    document.getElementById('saveProfileBtn').addEventListener('click', () => {
+        const newName = document.getElementById('editName').value.trim();
+        if(newName) { user.name = newName; saveUserToLocal(); renderApp(); alert("Profile saved"); }
+    });
+    document.getElementById('settingsAddGenreBtn').addEventListener('click', () => {
+        const ng = document.getElementById('settingsCustomGenre').value.trim().toLowerCase();
+        if(ng && !(user.genres || []).includes(ng)) {
+            user.genres = [...(user.genres || []), ng];
+            saveUserToLocal();
+            loadSettingsForm();
+            renderApp();
+            document.getElementById('settingsCustomGenre').value = '';
+        }
+    });
+
+    function renderFriendsUI() {
+        const container = document.getElementById('friendList');
+        if(!window.localFriends.length) { container.innerHTML = '<p>no friends yet</p>'; return; }
+        container.innerHTML = window.localFriends.map(f => `<div class="friend-badge">${escapeHtml(f.name || f.inviteId)} <span>(${f.inviteId})</span></div>`).join('');
+    }
+    function updateFriendDisplay() {
+        const div = document.getElementById('friendDisplay');
+        if(window.localFriends.length) {
+            const f = window.localFriends[0];
+            div.innerHTML = `<span class="friend-name">${escapeHtml(f.name || f.inviteId)}</span><span class="edit-friend" id="editFriendBtn">✎ edit</span>`;
+            document.getElementById('editFriendBtn')?.addEventListener('click', () => {
+                const newName = prompt("Friend's name:", f.name || f.inviteId);
+                if(newName) { f.name = newName; localStorage.setItem('pagepals_friends', JSON.stringify(window.localFriends)); updateFriendDisplay(); renderFriendsUI(); }
+            });
+        } else {
+            div.innerHTML = `<span class="friend-name">—</span><span class="edit-friend" id="editFriendBtn">✎ add friend</span>`;
+            document.getElementById('editFriendBtn')?.addEventListener('click', () => showPanel('friends'));
+        }
+    }
+
+    function showPanel(panel) {
+        document.getElementById('roomsView').style.display = 'none';
+        document.getElementById('friendsView').style.display = 'none';
+        document.getElementById('settingsView').style.display = 'none';
+        document.getElementById('readerPanel').style.display = 'none';
+        if(panel === 'rooms') document.getElementById('roomsView').style.display = 'block';
+        else if(panel === 'friends') {
+            document.getElementById('friendsView').style.display = 'block';
+            renderFriendsUI();
+            document.getElementById('friendsInviteId').innerText = user?.inviteId || '';
+        }
+        else if(panel === 'settings') {
+            document.getElementById('settingsView').style.display = 'block';
+            loadSettingsForm();
+        }
+        document.querySelectorAll('.menu-item').forEach(el => el.classList.remove('active'));
+        document.querySelector(`.menu-item[data-panel="${panel}"]`).classList.add('active');
+    }
+    document.querySelectorAll('.menu-item[data-panel]').forEach(btn => btn.addEventListener('click', () => showPanel(btn.dataset.panel)));
+
+    function renderApp() {
+        if(!user) return;
+        document.getElementById('profileAvatar').innerHTML = avatarMap[user.avatar] || avatarMap.book;
+        document.getElementById('profileName').innerText = user.name;
+        document.getElementById('profileEmail').innerText = user.email;
+        document.getElementById('profileGenres').innerHTML = (user.genres || []).map(g => `<span class="genre-tag">${escapeHtml(g)}</span>`).join('');
+        document.getElementById('inviteIdDisplay').innerHTML = `🔑 copy your ID: ${user.inviteId || 'error'}`;
+        updateFriendDisplay();
+        renderRooms();
+        showPanel('rooms');
+    }
+
+    function escapeHtml(str) { return str.replace(/[&<>]/g, m => m==='&'?'&amp;':(m==='<'?'&lt;':'&gt;')); }
+    function createSparkles() { for(let i=0;i<50;i++){ const s=document.createElement('div'); s.classList.add('sparkle'); s.style.width=(Math.random()*7+2)+'px'; s.style.height=s.style.width; s.style.left=Math.random()*100+'%'; s.style.top=Math.random()*100+'%'; s.style.animationDelay=Math.random()*18+'s'; s.style.animationDuration=10+Math.random()*18+'s'; document.getElementById('sparkles').appendChild(s); } }
+    createSparkles();
+
+    // Initialize
+    window.localRooms = [];
+    loadRoomsFromLocal();
+    if(loadUserFromLocal()) {
+        initFirebaseAuth().then(() => {
+            loadRoomsFromLocal();
+            document.getElementById('homepage').style.display = 'none';
+            document.getElementById('appContainer').style.display = 'block';
+            renderApp();
+        }).catch(err => console.warn("Firebase init error:", err));
+    } else {
+        document.getElementById('homepage').style.display = 'flex';
+        document.getElementById('appContainer').style.display = 'none';
+    }
+</script>
+</body>
+</html>
